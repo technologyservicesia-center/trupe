@@ -1,0 +1,23 @@
+# Bancos de verdade para `BancoRealTestes`, só com dados inventados: sem porta aberta, sem internet e com tudo na memória.
+name: trupe-teste-real
+x-pg: &pg
+  environment: { POSTGRES_USER: loja, POSTGRES_DB: vendas, POSTGRES_PASSWORD: inventada-1 }
+  volumes: ["./pg:/docker-entrypoint-initdb.d:ro"]
+  networks: [fechada]
+  healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1"], interval: 1s, retries: 60 }
+x-my: &my
+  volumes: ["./my:/docker-entrypoint-initdb.d:ro"]
+  tmpfs: [/var/lib/mysql]
+  networks: [fechada]
+  healthcheck: { test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1"], interval: 1s, retries: 60 }
+services:
+  pg18: { <<: *pg, image: "postgres:18", tmpfs: [/var/lib/postgresql] }
+  pg17: { <<: *pg, image: "postgres:17", tmpfs: [/var/lib/postgresql/data] }
+  pg16: { <<: *pg, image: "postgres:16", tmpfs: [/var/lib/postgresql/data] }
+  my84: { <<: *my, image: "mysql:8.4", environment: { MYSQL_USER: loja, MYSQL_DATABASE: vendas, MYSQL_PASSWORD: inventada-1, MYSQL_ROOT_PASSWORD: inventada-2 } }
+  maria11: { <<: *my, image: "mariadb:11", environment: { MARIADB_USER: loja, MARIADB_DATABASE: vendas, MARIADB_PASSWORD: inventada-1, MARIADB_ROOT_PASSWORD: inventada-2 } }
+  pg17a: { <<: *pg, image: "postgres:17-alpine", tmpfs: [/var/lib/postgresql/data], environment: { POSTGRES_USER_FILE: /seg/dono, POSTGRES_DB_FILE: /seg/nome, POSTGRES_PASSWORD_FILE: /seg/senha }, volumes: ["./seg:/seg:ro", "./pgpouco:/docker-entrypoint-initdb.d:ro"] }
+  my84r: { <<: *my, image: "mysql:8.4", environment: { MYSQL_DATABASE: vendas, MYSQL_ROOT_PASSWORD_FILE: /seg/senha }, volumes: ["./seg:/seg:ro", "./my2:/docker-entrypoint-initdb.d:ro"] }
+  maria11r: { <<: *my, image: "mariadb:11", environment: { MARIADB_DATABASE: vendas, MARIADB_ROOT_PASSWORD_FILE: /seg/senha }, volumes: ["./seg:/seg:ro", "./my2:/docker-entrypoint-initdb.d:ro"] }
+networks:
+  fechada: { internal: true }

@@ -1,0 +1,30 @@
+CREATE TYPE situacao AS ENUM ('aberto', 'pago');
+CREATE TABLE clientes (id serial PRIMARY KEY, nome text NOT NULL, email varchar(80), senha text, saldo numeric(10,2) DEFAULT 0, ativo boolean DEFAULT true, criado timestamptz DEFAULT now(), foto bytea);
+INSERT INTO clientes (nome, email, senha, saldo, foto) SELECT 'Cliente ' || i, 'c' || i || '@exemplo.com', 'segredo-' || i, i * 1.5, '\x0102' FROM generate_series(1, 120) i;
+CREATE TABLE pedidos (id serial PRIMARY KEY, cliente_id int NOT NULL REFERENCES clientes ON DELETE CASCADE, estado situacao DEFAULT 'aberto', total numeric(10,2), dobro numeric GENERATED ALWAYS AS (total * 2) STORED, etiquetas text[], dados jsonb);
+INSERT INTO pedidos (cliente_id, total, etiquetas, dados) SELECT 1 + i % 60, i, ARRAY['a','b c'], jsonb_build_object('nota', i, 'token', 'tok-' || i) FROM generate_series(1, 200) i;
+CREATE TABLE soltos (id int PRIMARY KEY, nome text); INSERT INTO soltos VALUES (1, 'um'), (2, E'dois\nlinhas\t"aspas" ''x'' \\ fim'), (3, NULL), (4, ''), (5, 'NULL');
+CREATE TABLE "Notas Novas" ("Nº" int PRIMARY KEY, "de quem" text, "select" text); INSERT INTO "Notas Novas" VALUES (1, 'Ana', 'x');
+CREATE TABLE itens (a int, b text, qtd int, PRIMARY KEY (a, b)); INSERT INTO itens VALUES (1, 'x', 5), (1, 'y', 6);
+CREATE TABLE semchave (t text); INSERT INTO semchave VALUES ('oi'), ('oi');
+CREATE TABLE medidas (id int, dia date, v int, PRIMARY KEY (id, dia)) PARTITION BY RANGE (dia); CREATE TABLE medidas_1 PARTITION OF medidas FOR VALUES FROM ('2026-01-01') TO ('2026-07-01'); CREATE TABLE medidas_2 PARTITION OF medidas FOR VALUES FROM ('2026-07-01') TO ('2027-01-01');
+INSERT INTO medidas SELECT i, date '2026-01-01' + i, i FROM generate_series(1, 300) i;
+CREATE TABLE registro (quando timestamptz DEFAULT now(), o_que text);
+CREATE TABLE vigiada (id int PRIMARY KEY, v int); INSERT INTO vigiada VALUES (1, 1), (2, 2);
+CREATE FUNCTION anotar() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO registro (o_que) VALUES (TG_OP); RETURN COALESCE(NEW, OLD); END $$;
+CREATE TRIGGER vigia AFTER INSERT OR UPDATE OR DELETE ON vigiada FOR EACH ROW EXECUTE FUNCTION anotar();
+CREATE FUNCTION apagar_tudo() RETURNS int LANGUAGE plpgsql AS $$ BEGIN DELETE FROM soltos; RETURN 1; END $$;
+CREATE VIEW contas AS SELECT id, nome, senha AS apelido FROM clientes;
+CREATE VIEW resumo AS SELECT estado, count(*) AS n, sum(total) AS soma FROM pedidos GROUP BY estado;
+CREATE SCHEMA outra; CREATE TABLE outra.avisos (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, dados jsonb); INSERT INTO outra.avisos (dados) VALUES ('{"nome": "Ana", "senha": "escondida-9"}');
+CREATE EXTENSION pgcrypto; CREATE EXTENSION "uuid-ossp"; CREATE EXTENSION hstore; CREATE EXTENSION postgres_fdw; CREATE EXTENSION dblink;
+CREATE SERVER aqui FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host '/var/run/postgresql', dbname 'vendas'); CREATE USER MAPPING FOR loja SERVER aqui OPTIONS (user 'loja', password 'inventada-1');
+CREATE FOREIGN TABLE longe (id int, nome text) SERVER aqui OPTIONS (table_name 'soltos');
+-- Parecem leitura, e gravam por fora da transação: uma direto, uma por meio da outra e uma sem corpo em texto.
+CREATE FUNCTION sincronizar() RETURNS text LANGUAGE plpgsql AS $$ BEGIN RETURN dblink_exec('dbname=vendas user=loja', 'INSERT INTO registro (o_que) VALUES (''funcao'')'); END $$;
+CREATE FUNCTION indireta() RETURNS text LANGUAGE sql AS $$ SELECT sincronizar() $$;
+CREATE FUNCTION atomica() RETURNS text BEGIN ATOMIC SELECT dblink_exec('dbname=vendas user=loja', 'INSERT INTO registro (o_que) VALUES (''funcao'')'); END;
+CREATE FUNCTION exportar() RETURNS void LANGUAGE plpgsql AS $$ BEGIN COPY soltos TO '/tmp/soltos.csv'; END $$;
+-- Como as do PostGIS: em C, com uma função de apoio que ninguém chama.
+CREATE FUNCTION apoio(internal) RETURNS internal LANGUAGE internal AS 'textlike_support'; CREATE FUNCTION parecido(text, text) RETURNS boolean LANGUAGE internal IMMUTABLE STRICT SUPPORT apoio AS 'textlike';
+CREATE FUNCTION dobro(n int) RETURNS int LANGUAGE sql AS $$ SELECT n * 2 $$; CREATE AGGREGATE soma_toda(int) (SFUNC = int4pl, STYPE = int, INITCOND = '0');
